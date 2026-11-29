@@ -25,8 +25,14 @@ public static class CsvExport
 
     public static void WriteFile(string path, IEnumerable<string[]> rows)
     {
+        using var stream = File.Create(path);
+        WriteStream(stream, rows);
+    }
+
+    public static void WriteStream(Stream stream, IEnumerable<string[]> rows)
+    {
         // UTF-8 with a byte-order mark so Excel shows non-ASCII characters correctly.
-        using var writer = new StreamWriter(path, false, new UTF8Encoding(true));
+        using var writer = new StreamWriter(stream, new UTF8Encoding(true), leaveOpen: true);
         Write(writer, rows);
     }
 

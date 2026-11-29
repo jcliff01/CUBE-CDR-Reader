@@ -9,22 +9,27 @@ permissions:
   contents: read
 
 jobs:
-  test:
-    runs-on: ubuntu-latest
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+          - os: windows-latest
+            rid: win-x64
+          - os: macos-latest
+            rid: osx-arm64
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
-      - name: Run the tests
+      - name: Test the parser
         run: dotnet test tests/CubeCdrReader.Tests -c Release
-
-  build-app:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '8.0.x'
-      - name: Build the Windows app
-        run: dotnet build src/CubeCdrReader/CubeCdrReader.csproj -c Release
+      - name: Test the window (headless)
+        run: dotnet test tests/CubeCdrReader.UiTests -c Release
+      - name: Build the ${{ matrix.rid }} download
+        shell: bash
+        run: .github/package.sh ${{ matrix.rid }} dist
