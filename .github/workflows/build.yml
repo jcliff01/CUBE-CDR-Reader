@@ -1,0 +1,35 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+          - os: windows-latest
+            rid: win-x64
+          - os: macos-latest
+            rid: osx-arm64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Test the parser
+        run: dotnet test tests/CubeCdrReader.Tests -c Release
+      - name: Test the window (headless)
+        run: dotnet test tests/CubeCdrReader.UiTests -c Release
+      - name: Build the ${{ matrix.rid }} download
+        shell: bash
+        run: .github/package.sh ${{ matrix.rid }} dist
