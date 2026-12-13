@@ -1,0 +1,66 @@
+name: Release
+
+# Push a tag such as v1.1.0 to test and build downloads for Windows, macOS and Linux and attach
+# them to a GitHub release of the same name. The tag must match <Version> in Directory.Build.props,
+# without the leading "v".
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - { os: windows-latest, rid: win-x64 }
+          - { os: windows-latest, rid: win-arm64 }
+          - { os: macos-latest, rid: osx-arm64 }
+          - { os: macos-latest, rid: osx-x64 }
+          - { os: ubuntu-latest, rid: linux-x64 }
+          - { os: ubuntu-latest, rid: linux-arm64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Check the tag matches the version
+        shell: bash
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME doesn't match version $version"; exit 1; }
+      - name: Run the tests
+        run: dotnet test tests/CubeCdrReader.Tests -c Release
+      - name: Build the download
+        shell: bash
+        run: .github/package.sh ${{ matrix.rid }} dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.rid }}
+          path: dist/*
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Add the portable C version and checksums
+        run: |
+          cp legacy/c-portable/CUBE-CDR-Reader.exe dist/CUBE-CDR-Reader-Portable-C.exe
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+          ls -la dist
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" dist/*
+          --verify-tag
+          --title "CUBE CDR Reader $GITHUB_REF_NAME"
+          --notes "Downloads for Windows (.exe), macOS (.zip with the app) and Linux (.tar.gz) are under Assets; nothing else to install. CUBE-CDR-Reader-Portable-C.exe is the small original Windows version. See CHANGELOG.md for what changed."
